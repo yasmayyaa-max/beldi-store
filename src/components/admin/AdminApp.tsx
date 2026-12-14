@@ -35,10 +35,6 @@ const TABS = [
 
 const STATUSES = ["new", "confirmed", "preparing", "shipped", "completed", "cancelled"];
 
-/* ------------------------------------------------------------------ */
-/* small building blocks                                               */
-/* ------------------------------------------------------------------ */
-
 function Text({
   label,
   value,
@@ -54,6 +50,7 @@ function Text({
 }) {
   const [v, setV] = useState(value ?? "");
   useEffect(() => setV(value ?? ""), [value]);
+
   return (
     <label className="block">
       <span className="mb-1.5 block text-[0.76rem] font-bold text-muted">{label}</span>
@@ -90,6 +87,7 @@ function Num({
 }) {
   const [v, setV] = useState(String(value ?? 0));
   useEffect(() => setV(String(value ?? 0)), [value]);
+
   return (
     <label className="block">
       <span className="mb-1.5 block text-[0.76rem] font-bold text-muted">{label}</span>
@@ -116,18 +114,28 @@ function Panel({ title, children }: { title: string; children: React.ReactNode }
   );
 }
 
-/* ------------------------------------------------------------------ */
-/* admin app                                                           */
-/* ------------------------------------------------------------------ */
-
 export function AdminApp() {
   const [data, setData] = useState<AnyRow | null>(null);
   const [authed, setAuthed] = useState<boolean | null>(null);
   const [tab, setTab] = useState("dashboard");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
+  const [saveError, setSaveError] = useState("");
   const [busy, setBusy] = useState(false);
   const [flash, setFlash] = useState("");
+
+  const [newProduct, setNewProduct] = useState({
+    nameAr: "",
+    nameFr: "",
+    nameEn: "",
+    grp: "grain",
+    weightLabel: "",
+    variantLabel: "",
+    price: "",
+    stock: "0",
+    descAr: "",
+    image: "",
+  });
 
   const load = useCallback(async () => {
     const res = await fetch("/api/admin/state");
@@ -148,6 +156,7 @@ export function AdminApp() {
     e.preventDefault();
     setError("");
     setBusy(true);
+
     try {
       const res = await fetch("/api/admin/login", {
         method: "POST",
@@ -155,10 +164,16 @@ export function AdminApp() {
         body: JSON.stringify({ password }),
       });
       const d = await res.json();
+
       if (!res.ok || !d.ok) {
-        setError(d.error === "no_password_configured" ? "ADMIN_PASSWORD غير مضبوط في ملف .env" : "كلمة المرور غير صحيحة");
+        setError(
+          d.error === "no_password_configured"
+            ? "ADMIN_PASSWORD غير مضبوط في ملف .env"
+            : "كلمة المرور غير صحيحة",
+        );
         return;
       }
+
       await load();
     } finally {
       setBusy(false);
@@ -168,24 +183,81 @@ export function AdminApp() {
   const save = useCallback(
     async (entity: string, id: string | number | null, patch: AnyRow, key?: string) => {
       setBusy(true);
+      setSaveError("");
+
       try {
         const res = await fetch("/api/admin/update", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ entity, id, patch, key }),
         });
+
         const d = await res.json();
-        if (res.ok && d.ok) {
-          setFlash("تم الحفظ ✓");
-          window.setTimeout(() => setFlash(""), 1800);
-          await load();
+
+        if (!res.ok || !d.ok) {
+          setSaveError(
+            d.error === "product_exists"
+              ? "هاد المعرّف مستعمل من قبل."
+              : "ما قدرناش نحفظو التعديل. عاود المحاولة.",
+          );
+          return false;
         }
+
+        setFlash("تم الحفظ ✓");
+        window.setTimeout(() => setFlash(""), 2500);
+        await load();
+        return true;
+      } catch {
+        setSaveError("وقع مشكل في الاتصال. عاود المحاولة.");
+        return false;
       } finally {
         setBusy(false);
       }
     },
     [load],
   );
+
+  const createProduct = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSaveError("");
+
+    if (!newProduct.nameAr.trim() || !newProduct.variantLabel.trim()) {
+      setSaveError("دخل اسم المنتج والوزن أو الحجم الأول.");
+      return;
+    }
+
+    const price = Number(newProduct.price);
+    const stock = Number(newProduct.stock);
+
+    if (!Number.isFinite(price) || price < 0 || !Number.isFinite(stock) || stock < 0) {
+      setSaveError("الثمن والمخزون خاصهم يكونو أرقام صحيحة.");
+      return;
+    }
+
+    const id = `custom-${Date.now().toString(36)}`;
+
+    const ok = await save("product-create", id, {
+      ...newProduct,
+      price,
+      stock,
+    });
+
+    if (ok) {
+      setNewProduct({
+        nameAr: "",
+        nameFr: "",
+        nameEn: "",
+        grp: "grain",
+        weightLabel: "",
+        variantLabel: "",
+        price: "",
+        stock: "0",
+        descAr: "",
+        image: "",
+      });
+      setFlash("تمت إضافة المنتج ✓");
+    }
+  };
 
   if (authed === null) {
     return (
@@ -278,8 +350,13 @@ export function AdminApp() {
         </div>
       </div>
 
+      {saveError ? (
+        <p className="mt-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+          {saveError}
+        </p>
+      ) : null}
+
       <div className="mt-7 grid gap-6 lg:grid-cols-[220px_1fr]">
-        {/* sidebar */}
         <nav className="flex gap-2 overflow-x-auto rounded-2xl border border-line bg-paper p-2 lg:flex-col lg:overflow-visible">
           {TABS.map((t) => (
             <button
@@ -295,7 +372,6 @@ export function AdminApp() {
           ))}
         </nav>
 
-        {/* content */}
         <div className="space-y-6">
           {tab === "dashboard" ? (
             <>
@@ -376,14 +452,14 @@ export function AdminApp() {
                           onChange={(e) => save("order", o.id, { status: e.target.value })}
                           className="field w-auto py-2 text-[0.84rem]"
                         >
-                          {STATUSES.map((s) => (
-                            <option key={s} value={s}>
-                              {s}
-                            </option>
-                          ))}
+                          {STATUSES.map((s) => <option key={s} value={s}>{s}</option>)}
                         </select>
                         <button
-                          onClick={() => save("order-delete", o.id, {})}
+                          onClick={() => {
+                            if (window.confirm("واش متأكد بغيتي تمسح هاد الطلب؟")) {
+                              save("order-delete", o.id, {});
+                            }
+                          }}
                           aria-label="delete"
                           className="flex h-9 w-9 items-center justify-center rounded-full border border-line text-muted hover:border-red-300 hover:text-red-600"
                         >
@@ -419,6 +495,57 @@ export function AdminApp() {
 
           {tab === "products" ? (
             <div className="space-y-5">
+              <Panel title="إضافة منتج جديد">
+                <form onSubmit={createProduct} className="space-y-4">
+                  <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                    <label className="block">
+                      <span className="mb-1.5 block text-[0.76rem] font-bold text-muted">اسم المنتج بالعربية *</span>
+                      <input required className="field" value={newProduct.nameAr} onChange={(e) => setNewProduct({ ...newProduct, nameAr: e.target.value })} />
+                    </label>
+                    <label className="block">
+                      <span className="mb-1.5 block text-[0.76rem] font-bold text-muted">الاسم بالفرنسية</span>
+                      <input dir="ltr" className="field" value={newProduct.nameFr} onChange={(e) => setNewProduct({ ...newProduct, nameFr: e.target.value })} />
+                    </label>
+                    <label className="block">
+                      <span className="mb-1.5 block text-[0.76rem] font-bold text-muted">الاسم بالإنجليزية</span>
+                      <input dir="ltr" className="field" value={newProduct.nameEn} onChange={(e) => setNewProduct({ ...newProduct, nameEn: e.target.value })} />
+                    </label>
+                    <label className="block">
+                      <span className="mb-1.5 block text-[0.76rem] font-bold text-muted">صنف المنتج</span>
+                      <select className="field" value={newProduct.grp} onChange={(e) => setNewProduct({ ...newProduct, grp: e.target.value })}>
+                        <option value="grain">حبوب</option>
+                        <option value="blend">خلطة</option>
+                        <option value="protein">بروتين</option>
+                        <option value="pack">باك</option>
+                      </select>
+                    </label>
+                    <label className="block">
+                      <span className="mb-1.5 block text-[0.76rem] font-bold text-muted">الوزن / الحجم *</span>
+                      <input required className="field" placeholder="مثال: 13 kg" value={newProduct.variantLabel} onChange={(e) => setNewProduct({ ...newProduct, variantLabel: e.target.value })} />
+                    </label>
+                    <label className="block">
+                      <span className="mb-1.5 block text-[0.76rem] font-bold text-muted">الثمن (DH) *</span>
+                      <input required min="0" type="number" className="field num" value={newProduct.price} onChange={(e) => setNewProduct({ ...newProduct, price: e.target.value })} />
+                    </label>
+                    <label className="block">
+                      <span className="mb-1.5 block text-[0.76rem] font-bold text-muted">المخزون</span>
+                      <input min="0" type="number" className="field num" value={newProduct.stock} onChange={(e) => setNewProduct({ ...newProduct, stock: e.target.value })} />
+                    </label>
+                    <label className="block">
+                      <span className="mb-1.5 block text-[0.76rem] font-bold text-muted">وصف المنتج</span>
+                      <input className="field" value={newProduct.descAr} onChange={(e) => setNewProduct({ ...newProduct, descAr: e.target.value })} />
+                    </label>
+                    <label className="block">
+                      <span className="mb-1.5 block text-[0.76rem] font-bold text-muted">مسار الصورة</span>
+                      <input dir="ltr" className="field" placeholder="/images/product.jpg" value={newProduct.image} onChange={(e) => setNewProduct({ ...newProduct, image: e.target.value })} />
+                    </label>
+                  </div>
+                  <button type="submit" disabled={busy} className="btn btn-green">
+                    <Plus size={17} /> إضافة المنتج
+                  </button>
+                </form>
+              </Panel>
+
               {d.products.map((p: AnyRow) => (
                 <Panel key={p.id} title={`${p.nameAr} · ${p.id}`}>
                   <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
@@ -431,7 +558,7 @@ export function AdminApp() {
                     <Text label="الأوزان" value={p.weightLabel} onSave={(v) => save("product", p.id, { weightLabel: v })} />
                     <Num label="الترتيب" value={p.sortOrder} onSave={(v) => save("product", p.id, { sortOrder: v })} />
                     <label className="block">
-                      <span className="mb-1.5 block text-[0.76rem] font-bold text-muted">مفعّل</span>
+                      <span className="mb-1.5 block text-[0.76rem] font-bold text-muted">حالة المنتج</span>
                       <button
                         onClick={() => save("product", p.id, { active: !p.active })}
                         className={`rounded-full px-4 py-2 text-[0.82rem] font-bold ${
@@ -441,6 +568,28 @@ export function AdminApp() {
                         {p.active ? "مفعّل" : "معطّل"}
                       </button>
                     </label>
+                  </div>
+
+                  <div className="mt-4 flex flex-wrap gap-2">
+                    {p.active ? (
+                      <button
+                        onClick={() => {
+                          if (window.confirm(`واش متأكد بغيتي تخفي "${p.nameAr}" من المتجر؟ الطلبات القديمة غتبقى محفوظة.`)) {
+                            save("product-delete", p.id, {});
+                          }
+                        }}
+                        className="inline-flex items-center gap-2 rounded-full border border-red-200 px-4 py-2 text-sm font-bold text-red-700 hover:bg-red-50"
+                      >
+                        <Trash2 size={15} /> إخفاء المنتج من المتجر
+                      </button>
+                    ) : (
+                      <button
+                        onClick={() => save("product", p.id, { active: true })}
+                        className="rounded-full border border-olive/30 px-4 py-2 text-sm font-bold text-olive"
+                      >
+                        إعادة إظهار المنتج
+                      </button>
+                    )}
                   </div>
 
                   <div className="mt-5 overflow-x-auto">
