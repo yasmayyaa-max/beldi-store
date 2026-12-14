@@ -119,7 +119,9 @@ export function CartProvider({ children }: { children: ReactNode }) {
     setItems((prev) => {
       const found = prev.find((i) => i.key === key);
       if (found) {
-        return prev.map((i) => (i.key === key ? { ...i, qty: i.qty + item.qty } : i));
+        return prev.map((i) =>
+          i.key === key ? { ...i, qty: i.qty + item.qty } : i
+        );
       }
       return [...prev, { ...item, key }];
     });
@@ -127,9 +129,11 @@ export function CartProvider({ children }: { children: ReactNode }) {
 
   const setQty = useCallback((key: string, qty: number) => {
     setItems((prev) =>
-      prev
-        .map((i) => (i.key === key ? { ...i, qty: Math.max(1, Math.min(50, qty)) } : i))
-        .filter(Boolean),
+      prev.map((i) =>
+        i.key === key
+          ? { ...i, qty: Math.max(1, Math.min(50, qty)) }
+          : i
+      )
     );
   }, []);
 
@@ -144,6 +148,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
     const subtotal = items.reduce((s, i) => s + i.unitPrice * i.qty, 0);
     const codes = new Set<string>();
     items.forEach((i) => i.gifts.forEach((g) => codes.add(g)));
+
     return {
       items,
       count,
@@ -171,24 +176,66 @@ export function useCart(): CartCtx {
 
 export function RevealObserver() {
   useEffect(() => {
-    const els = Array.from(document.querySelectorAll<HTMLElement>(".reveal"));
-    if (!("IntersectionObserver" in window)) {
-      els.forEach((el) => el.classList.add("is-visible"));
+    const supportsObserver = "IntersectionObserver" in window;
+
+    if (!supportsObserver) {
+      document.querySelectorAll<HTMLElement>(".reveal").forEach((el) => {
+        el.classList.add("is-visible");
+      });
       return;
     }
-    const io = new IntersectionObserver(
+
+    const observer = new IntersectionObserver(
       (entries) => {
-        entries.forEach((e) => {
-          if (e.isIntersecting) {
-            e.target.classList.add("is-visible");
-            io.unobserve(e.target);
+        entries.forEach((entry) => {
+          if (entry.isIntersecting) {
+            (entry.target as HTMLElement).classList.add("is-visible");
+            observer.unobserve(entry.target);
           }
         });
       },
-      { rootMargin: "0px 0px -8% 0px", threshold: 0.08 },
+      {
+        rootMargin: "0px 0px -8% 0px",
+        threshold: 0.08,
+      }
     );
-    els.forEach((el) => io.observe(el));
-    return () => io.disconnect();
+
+    const scan = (root: ParentNode) => {
+      if (root instanceof HTMLElement && root.matches(".reveal")) {
+        if (!root.classList.contains("is-visible")) {
+          observer.observe(root);
+        }
+      }
+
+      root.querySelectorAll<HTMLElement>(".reveal").forEach((el) => {
+        if (!el.classList.contains("is-visible")) {
+          observer.observe(el);
+        }
+      });
+    };
+
+    scan(document);
+
+    const mutations = new MutationObserver((records) => {
+      records.forEach((record) => {
+        record.addedNodes.forEach((node) => {
+          if (node instanceof HTMLElement) {
+            scan(node);
+          }
+        });
+      });
+    });
+
+    mutations.observe(document.body, {
+      childList: true,
+      subtree: true,
+    });
+
+    return () => {
+      observer.disconnect();
+      mutations.disconnect();
+    };
   }, []);
+
   return null;
 }
