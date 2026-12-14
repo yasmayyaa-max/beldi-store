@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { usePathname } from "next/navigation";
 import { Menu, X, ShoppingBag, Phone, Truck, Search } from "lucide-react";
 import { LogoLockup, Logo } from "./Brand";
 import { useLang, useCart } from "./Providers";
@@ -11,6 +12,11 @@ export function Header({ settings }: { settings: Record<string, string> }) {
   const { t, lang, setLang } = useLang();
   const { count } = useCart();
   const [open, setOpen] = useState(false);
+  const pathname = usePathname();
+
+  useEffect(() => {
+    setOpen(false);
+  }, [pathname]);
 
   const links = [
     { href: "/", label: t("nav.home") },
@@ -24,22 +30,23 @@ export function Header({ settings }: { settings: Record<string, string> }) {
 
   return (
     <header className="sticky top-0 z-40">
-      {/* announcement strip */}
       <div className="bg-green text-cream">
         <div className="mx-auto flex max-w-[1240px] flex-wrap items-center justify-center gap-x-6 gap-y-1 px-5 py-2 text-[0.78rem] sm:justify-between">
           <span className="inline-flex items-center gap-2">
             <Truck size={15} className="text-gold-2" />
             <span className="font-medium">{t("common.freeDelivery")}</span>
           </span>
+
           <span className="inline-flex items-center gap-2 text-gold-2">
             <span className="h-1 w-1 rounded-full bg-gold-2" />
             <span>{t("common.cod")}</span>
             {settings.phone ? (
-              <a href={`tel:${settings.phone}`} className="inline-flex items-center gap-1.5 underline-offset-4 hover:underline">
+              <a
+                href={`tel:${settings.phone}`}
+                className="inline-flex items-center gap-1.5 underline-offset-4 hover:underline"
+              >
                 <Phone size={14} />
-                <span className="num" dir="ltr">
-                  {settings.phone}
-                </span>
+                <span className="num" dir="ltr">{settings.phone}</span>
               </a>
             ) : null}
           </span>
@@ -65,7 +72,6 @@ export function Header({ settings }: { settings: Record<string, string> }) {
           </nav>
 
           <div className="ms-auto flex items-center gap-2 lg:ms-0">
-            {/* language switcher */}
             <div className="hidden items-center rounded-full border border-line bg-paper p-1 sm:flex">
               {LANGS.map((l) => (
                 <button
@@ -73,7 +79,9 @@ export function Header({ settings }: { settings: Record<string, string> }) {
                   onClick={() => setLang(l)}
                   aria-label={l}
                   className={`rounded-full px-3 py-1.5 text-[0.76rem] font-bold transition-colors ${
-                    lang === l ? "bg-green text-cream" : "text-muted hover:text-green"
+                    lang === l
+                      ? "bg-green text-cream"
+                      : "text-muted hover:text-green"
                   }`}
                 >
                   {LANG_SHORT[l]}
@@ -100,6 +108,7 @@ export function Header({ settings }: { settings: Record<string, string> }) {
             <button
               onClick={() => setOpen((v) => !v)}
               aria-label="menu"
+              aria-expanded={open}
               className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-line text-green lg:hidden"
             >
               {open ? <X size={19} /> : <Menu size={19} />}
@@ -120,13 +129,16 @@ export function Header({ settings }: { settings: Record<string, string> }) {
                   {l.label}
                 </Link>
               ))}
+
               <div className="mt-2 flex items-center gap-2 border-t border-line/70 pt-3">
                 {LANGS.map((l) => (
                   <button
                     key={l}
                     onClick={() => setLang(l)}
                     className={`rounded-full px-4 py-2 text-[0.8rem] font-bold ${
-                      lang === l ? "bg-green text-cream" : "border border-line text-muted"
+                      lang === l
+                        ? "bg-green text-cream"
+                        : "border border-line text-muted"
                     }`}
                   >
                     {LANG_SHORT[l]}
