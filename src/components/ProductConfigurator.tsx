@@ -23,11 +23,27 @@ export function ProductConfigurator({
 
   const weights = useMemo(() => {
     const seen: string[] = [];
+
     product.variants.forEach((v) => {
       if (!seen.includes(v.label)) seen.push(v.label);
     });
+
+    // ترتيب أوزان خليط الحبوب المطحونة فقط
+    if (product.id === "khlat-hbob") {
+      const toGrams = (value: string) => {
+        const match = value.toLowerCase().match(/(\d+(?:\.\d+)?)\s*(kg|g)/);
+        if (!match) return Number.MAX_SAFE_INTEGER;
+
+        const amount = Number(match[1]);
+        return match[2] === "kg" ? amount * 1000 : amount;
+      };
+
+      return [...seen].sort((a, b) => toGrams(a) - toGrams(b));
+    }
+
+    // باقي المنتجات كيبقاو بنفس الترتيب
     return seen;
-  }, [product.variants]);
+  }, [product.variants, product.id]);
 
   const [label, setLabel] = useState(weights[0] ?? "");
   const [grind, setGrind] = useState<GrindChoice>(product.grindable ? "whole" : "none");
